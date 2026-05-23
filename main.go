@@ -18,12 +18,12 @@ func main() {
 		if err != nil {
 			log.Printf("failed to accepct connection: %v", err)
 		}
-		fmt.Print("accepted connection")
+		fmt.Println("accepted connection")
 
 		lines := getLinesChannel(conn)
 		for line := range lines {
 			fmt.Println(line)
 		}
-		fmt.Print("closed connection")
+		fmt.Println("closed connection")
 	}
 }
