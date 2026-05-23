@@ -3,35 +3,27 @@ package main
 import (
 	"fmt"
 	"log"
-	"os"
-	"strings"
+	"net"
 )
 
 func main() {
-	filename := "messages.txt"
-
-	file, err := os.Open(filename)
+	listener, err := net.Listen("tcp", ":42069")
 	if err != nil {
-		log.Fatalf("failed to read the file: %v", filename)
+		log.Fatal("failed to listen on port :42069 via TCP")
 	}
-	defer file.Close()
+	defer listener.Close()
 
-	current := ""
 	for {
-		buf := make([]byte, 8)
-		
-		_, err := file.Read(buf)
+		conn, err := listener.Accept()
 		if err != nil {
-			break
+			log.Printf("failed to accepct connection: %v", err)
 		}
+		fmt.Print("accepted connection")
 
-		parts := strings.Split(string(buf), "\n")
-		current += parts[0]
-		if len(parts) < 2 {
-			continue
+		lines := getLinesChannel(conn)
+		for line := range lines {
+			fmt.Println(line)
 		}
-		
-		fmt.Printf("read: %s\n", current)
-		current = parts[1]
+		fmt.Print("closed connection")
 	}
 }
