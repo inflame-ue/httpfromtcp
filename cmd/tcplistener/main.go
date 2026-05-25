@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log"
 	"net"
+
+	"github.com/inflame-ue/httpfromtcp/internal/request"
 )
 
 func main() {
@@ -20,10 +22,15 @@ func main() {
 		}
 		fmt.Println("accepted connection")
 
-		lines := getLinesChannel(conn)
-		for line := range lines {
-			fmt.Println(line)
+		req, err := request.RequestFromReader(conn)
+		if err != nil {
+			log.Printf("err: %v", err)
 		}
+		fmt.Println("Request line:")
+		fmt.Printf("- Method: %v\n", req.RequestLine.Method)
+		fmt.Printf("- Target: %v\n", req.RequestLine.RequestTarget)
+		fmt.Printf("- Version: %v\n", req.RequestLine.HttpVersion)
+		
 		fmt.Println("closed connection")
 	}
 }
