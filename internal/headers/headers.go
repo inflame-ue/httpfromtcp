@@ -52,3 +52,8 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 
 	return crlfIndex + len(crlf), false, nil
 }
+
+func (h Headers) Get(key string) (string, bool) {
+	val, ok := h[strings.ToLower(key)]
+	return val, ok
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/inflame-ue/httpfromtcp/internal/headers"
@@ -21,11 +22,13 @@ const (
 	requestStateInitialized parserState = iota
 	requestStateDone
 	requestStateParsingHeaders
+	requestStateParsingBody
 )
 
 type Request struct {
 	RequestLine RequestLine
 	Headers     headers.Headers
+	Body        []byte
 	State       parserState
 }
 
@@ -45,7 +48,7 @@ func (r *Request) parse(data []byte) (int, error) {
 		if n == 0 {
 			return totalBytesParsed, nil
 		}
-		
+
 		totalBytesParsed += n
 	}
 	return totalBytesParsed, nil
@@ -70,9 +73,28 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 			return 0, err
 		}
 		if done {
-			r.State = requestStateDone
+			r.State = requestStateParsingBody
 		}
 		return n, nil
+	case requestStateParsingBody:
+		contentLength, ok := r.Headers.Get("content-length")
+		if !ok {
+			return 0, nil
+		}
+		
+		contentLengthInt, err := strconv.Atoi(contentLength)
+		if err != nil {
+			return 0, err
+		}
+
+		r.Body = append(r.Body, data...)
+		if len(r.Body) > contentLengthInt {
+			return 0, errors.New("err: request body length is greater than the length specified in content-length")
+		}
+		if len(r.Body) == contentLengthInt {
+			r.State = requestStateDone
+		}
+		return len(data), nil
 	case requestStateDone:
 		return 0, errors.New("err: cannot read data in a done state")
 	default:
@@ -82,7 +104,7 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
 	request := Request{
-		State: requestStateInitialized,
+		State:   requestStateInitialized,
 		Headers: headers.NewHeaders(),
 	}
 	buffer := make([]byte, bufferSize)
@@ -154,5 +176,5 @@ func parseRequestLine(data []byte) (*RequestLine, int, error) {
 		Method:        method,
 	}
 
-	return &requestLine, len(data), nil
+	return &requestLine, len(requestParts[0]) + len(clrf), nil
 }
