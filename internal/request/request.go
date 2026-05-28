@@ -79,6 +79,7 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 	case requestStateParsingBody:
 		contentLength, ok := r.Headers.Get("content-length")
 		if !ok {
+			r.State = requestStateDone
 			return 0, nil
 		}
 		
@@ -89,7 +90,7 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 
 		r.Body = append(r.Body, data...)
 		if len(r.Body) > contentLengthInt {
-			return 0, errors.New("err: request body length is greater than the length specified in content-length")
+			return 0, errors.New("err: request body length is mismatched from the length specified in content-length")
 		}
 		if len(r.Body) == contentLengthInt {
 			r.State = requestStateDone
@@ -122,6 +123,9 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			if errors.Is(err, io.EOF) {
 				if request.State == requestStateParsingHeaders {
 					return &Request{}, errors.New("err: missing clrf at the end of headers")
+				}
+				if request.State == requestStateParsingBody {
+					return &Request{}, errors.New("err: reached eof, but still parsing body")
 				}
 				request.State = requestStateDone
 				break

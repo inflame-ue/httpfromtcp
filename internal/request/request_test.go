@@ -143,13 +143,13 @@ func TestBodyParser(t *testing.T) {
 			"Host: localhost:42069\r\n" +
 			"Content-Length: 13\r\n" + 
 			"\r\n" +
-			"hello, world!\n",
+			"hello world!\n",
 		numBytesPerRead: 3,
 	}
 	r, err := RequestFromReader(reader)
 	require.NoError(t, err)
 	require.NotNil(t, r)
-	assert.Equal(t, "hello, world!\n", string(r.Body))
+	assert.Equal(t, "hello world!\n", string(r.Body))
 
 	// Test: Empty body, 0 reported content length
 	reader = &chunkReader{
