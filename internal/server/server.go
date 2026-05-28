@@ -1,18 +1,21 @@
 package server
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
 	"net"
 	"sync/atomic"
 
+	"github.com/inflame-ue/httpfromtcp/internal/request"
 	"github.com/inflame-ue/httpfromtcp/internal/response"
 )
 
 type Server struct {
 	Running  atomic.Bool
 	Listener net.Listener
+	Handler Handler
 }
 
 func Serve(port int, handler Handler) (*Server, error) {
@@ -24,6 +27,7 @@ func Serve(port int, handler Handler) (*Server, error) {
 	server := Server{
 		Running:  atomic.Bool{},
 		Listener: listener,
+		Handler: handler,
 	}
 	server.Running.Store(true)
 
@@ -64,18 +68,38 @@ func (s *Server) listen() {
 }
 
 func (s *Server) handle(conn net.Conn) {
-	err := response.WriteStatusLine(conn, response.StatusOK)
+	defer conn.Close()
+	
+	req, err := request.RequestFromReader(conn)
+	if err != nil {
+		log.Printf("error while parsing the request: %v", err)
+		return
+	}
+
+	var buf []byte
+	handlerBuf := bytes.NewBuffer(buf)
+	handlerError := s.Handler(handlerBuf, req)
+	if handlerError != nil {
+		handlerError.WriteHandlerError(conn)
+		return
+	}
+
+	err = response.WriteStatusLine(conn, response.StatusOK)
 	if err != nil {
 		log.Printf("error writing the status line: %v", err)
 		return
 	}
 
-	hdrs := response.GetDefaultHeaders(0)
+	hdrs := response.GetDefaultHeaders(len(handlerBuf.Bytes()))
 	err = response.WriteHeaders(conn, hdrs)
 	if err != nil {
 		log.Printf("error writing the default headers: %v", err)
 		return
 	}
-	
-	conn.Close()
+
+	_, err = conn.Write(handlerBuf.Bytes())
+	if err != nil {
+		log.Printf("error writing the handler response body: %v", err)
+		return
+	}
 }
