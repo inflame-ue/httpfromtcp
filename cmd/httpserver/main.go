@@ -8,12 +8,13 @@ import (
 	"syscall"
 
 	"github.com/inflame-ue/httpfromtcp/internal/request"
+	"github.com/inflame-ue/httpfromtcp/internal/response"
 	"github.com/inflame-ue/httpfromtcp/internal/server"
 )
 
 const port = 42069
 
-func testHandler(w io.Writer, req *request.Request) *server.HandlerError {
+func testHandler(w *response.Writer, req *request.Request) {
 	switch req.RequestLine.RequestTarget {
 	case "/yourproblem":
 		return &server.HandlerError{

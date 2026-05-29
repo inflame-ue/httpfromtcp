@@ -57,3 +57,7 @@ func (h Headers) Get(key string) (string, bool) {
 	val, ok := h[strings.ToLower(key)]
 	return val, ok
 }
+
+func (h Headers) Set(key string, value string) {
+	h[strings.ToLower(key)] = value
+}

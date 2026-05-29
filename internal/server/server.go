@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"log"
@@ -12,10 +11,12 @@ import (
 	"github.com/inflame-ue/httpfromtcp/internal/response"
 )
 
+type Handler func(w *response.Writer, req *request.Request)
+
 type Server struct {
 	Running  atomic.Bool
 	Listener net.Listener
-	Handler Handler
+	Handler  Handler
 }
 
 func Serve(port int, handler Handler) (*Server, error) {
@@ -27,7 +28,7 @@ func Serve(port int, handler Handler) (*Server, error) {
 	server := Server{
 		Running:  atomic.Bool{},
 		Listener: listener,
-		Handler: handler,
+		Handler:  handler,
 	}
 	server.Running.Store(true)
 
@@ -69,40 +70,42 @@ func (s *Server) listen() {
 
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
-	
+
+	writer := response.NewWriter(conn)
+
 	req, err := request.RequestFromReader(conn)
 	if err != nil {
-		handlerError := &HandlerError{
-					StatusCode: response.StatusBadRequest,
-					Message:    err.Error(),
-				}
-		handlerError.Write(conn)
+		err := writer.WriteStatusLine(response.StatusBadRequest)
+		if err != nil {
+			log.Printf("failed to write the status line: %v", err)
+			return
+		}
+
+		body := `<html>
+  <head>
+    <title>400 Bad Request</title>
+  </head>
+  <body>
+    <h1>Bad Request</h1>
+    <p>Your request honestly kinda sucked.</p>
+  </body>
+</html>`
+		hdrs := response.GetDefaultHeaders(len(body))
+		hdrs.Set("content-type", "text/html")
+		err = writer.WriteHeaders(hdrs)
+		if err != nil {
+			log.Printf("failed to write headers: %v", err)
+			return
+		}
+
+		_, err = writer.WriteBody([]byte(body))
+		if err != nil {
+			log.Printf("failed to write body: %v", err)
+			return
+		}
+
 		return
 	}
 
-	handlerBuf := bytes.NewBuffer([]byte{})
-	handlerError := s.Handler(handlerBuf, req)
-	if handlerError != nil {
-		handlerError.Write(conn)
-		return
-	}
-
-	err = response.WriteStatusLine(conn, response.StatusOK)
-	if err != nil {
-		log.Printf("error writing the status line: %v", err)
-		return
-	}
-
-	hdrs := response.GetDefaultHeaders(len(handlerBuf.Bytes()))
-	err = response.WriteHeaders(conn, hdrs)
-	if err != nil {
-		log.Printf("error writing the default headers: %v", err)
-		return
-	}
-
-	_, err = conn.Write(handlerBuf.Bytes())
-	if err != nil {
-		log.Printf("error writing the handler response body: %v", err)
-		return
-	}
+	s.Handler(writer, req)
 }

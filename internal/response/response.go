@@ -30,6 +30,10 @@ type Writer struct {
 	state writerState
 }
 
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{dest: w}
+}
+
 func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
 	if w.state != writingStatusLine {
 		return errors.New("err: writing the status line out of order")
