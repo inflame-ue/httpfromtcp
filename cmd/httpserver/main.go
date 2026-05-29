@@ -2,13 +2,11 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 
-	"github.com/inflame-ue/httpfromtcp/internal/headers"
 	"github.com/inflame-ue/httpfromtcp/internal/request"
 	"github.com/inflame-ue/httpfromtcp/internal/response"
 	"github.com/inflame-ue/httpfromtcp/internal/server"
