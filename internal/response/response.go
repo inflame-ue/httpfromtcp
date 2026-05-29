@@ -90,6 +90,7 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	w.state = writingStatusLine
 	return n, nil
 }
 

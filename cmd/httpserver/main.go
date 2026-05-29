@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/inflame-ue/httpfromtcp/internal/headers"
 	"github.com/inflame-ue/httpfromtcp/internal/request"
 	"github.com/inflame-ue/httpfromtcp/internal/response"
 	"github.com/inflame-ue/httpfromtcp/internal/server"
@@ -15,20 +17,44 @@ import (
 const port = 42069
 
 func testHandler(w *response.Writer, req *request.Request) {
+	const layout = `<html>
+  <head><title>%s</title></head>
+  <body><h1>%s</h1><p>%s</p></body>
+</html>`
+
+	var statusCode response.StatusCode
+	var body string
+	
 	switch req.RequestLine.RequestTarget {
 	case "/yourproblem":
-		return &server.HandlerError{
-			StatusCode: 400,
-			Message:    "Your problem is not my problem\n",
-		}
+		statusCode = response.StatusBadRequest
+		body = fmt.Sprintf(layout, "400 Bad Request", "Bad Request", "Your request honestly kinda sucked.")
 	case "/myproblem":
-		return &server.HandlerError{
-			StatusCode: 500,
-			Message:    "Woopsie, my bad\n",
-		}
+		statusCode = response.StatusServerError
+		body = fmt.Sprintf(layout, "500 Internal Server Error", "Internal Server Error", "Okay, you know what? This one is on me.")
 	default:
-		w.Write([]byte("All good, frfr\n"))
-		return nil
+		statusCode = response.StatusOK
+		body = fmt.Sprintf(layout, "200 OK", "Success!", "Your request was an absolute banger.")
+	}
+
+	err := w.WriteStatusLine(statusCode)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+
+	hdrs := response.GetDefaultHeaders(len(body))
+	hdrs.Set("content-type", "text/html")
+	err = w.WriteHeaders(hdrs)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+
+	_, err = w.WriteBody([]byte(body))
+	if err != nil {
+		log.Print(err)
+		return
 	}
 }
 
