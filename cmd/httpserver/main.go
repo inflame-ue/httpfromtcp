@@ -1,12 +1,17 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
+	"github.com/inflame-ue/httpfromtcp/internal/headers"
 	"github.com/inflame-ue/httpfromtcp/internal/request"
 	"github.com/inflame-ue/httpfromtcp/internal/response"
 	"github.com/inflame-ue/httpfromtcp/internal/server"
@@ -14,7 +19,7 @@ import (
 
 const port = 42069
 
-func testHandler(w *response.Writer, req *request.Request) {
+func defaultHandler(w *response.Writer, req *request.Request) {
 	const layout = `<html>
   <head><title>%s</title></head>
   <body><h1>%s</h1><p>%s</p></body>
@@ -22,7 +27,7 @@ func testHandler(w *response.Writer, req *request.Request) {
 
 	var statusCode response.StatusCode
 	var body string
-	
+
 	switch req.RequestLine.RequestTarget {
 	case "/yourproblem":
 		statusCode = response.StatusBadRequest
@@ -56,8 +61,75 @@ func testHandler(w *response.Writer, req *request.Request) {
 	}
 }
 
+func proxyHandler(w *response.Writer, req *request.Request) {
+	url := fmt.Sprintf("https://httpbin.org/%s", req.RequestLine.RequestTarget)
+	resp, err := http.Get(url)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+	defer resp.Body.Close()
+
+	err = w.WriteStatusLine(response.StatusCode(resp.StatusCode))
+	if err != nil {
+		log.Print(err)
+		return
+	}
+
+	resp.Header.Del("Content-Length")
+	resp.Header.Add("Transfer-Encoding", "chunked")
+	hdrs := headers.NewHeaders()
+	for name, hs := range resp.Header {
+		for _, hdr := range hs {
+			hdrs.Set(name, hdr)
+		}
+	}
+	err = w.WriteHeaders(hdrs)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+
+	buffer := make([]byte, 1024)
+	for {
+		n, err := resp.Body.Read(buffer)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+
+			log.Print(err)
+			return
+		}
+		fmt.Printf("number of bytes read: %v", n)
+
+		_, err = w.WriteChunkedBody(buffer[:n])
+		if err != nil {
+			log.Print(err)
+			return
+		}
+	}
+
+	_, err = w.WriteChunkedBodyDone()
+	if err != nil {
+		log.Print(err)
+		return
+	}
+}
+
+func routeHandler(w *response.Writer, req *request.Request) {
+	target := req.RequestLine.RequestTarget
+
+	if strings.HasPrefix(target, "/httpbin/") {
+		req.RequestLine.RequestTarget = strings.TrimPrefix(target, "/httpbin/")
+		proxyHandler(w, req)
+	} else {
+		defaultHandler(w, req)
+	}
+}
+
 func main() {
-	server, err := server.Serve(port, testHandler)
+	server, err := server.Serve(port, routeHandler)
 	if err != nil {
 		log.Fatalf("Error starting server: %v", err)
 	}
