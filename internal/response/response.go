@@ -1,7 +1,6 @@
 package response
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
