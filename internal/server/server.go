@@ -72,15 +72,18 @@ func (s *Server) handle(conn net.Conn) {
 	
 	req, err := request.RequestFromReader(conn)
 	if err != nil {
-		log.Printf("error while parsing the request: %v", err)
+		handlerError := &HandlerError{
+					StatusCode: response.StatusBadRequest,
+					Message:    err.Error(),
+				}
+		handlerError.Write(conn)
 		return
 	}
 
-	var buf []byte
-	handlerBuf := bytes.NewBuffer(buf)
+	handlerBuf := bytes.NewBuffer([]byte{})
 	handlerError := s.Handler(handlerBuf, req)
 	if handlerError != nil {
-		handlerError.WriteHandlerError(conn)
+		handlerError.Write(conn)
 		return
 	}
 

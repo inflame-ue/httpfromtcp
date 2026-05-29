@@ -15,7 +15,7 @@ type HandlerError struct {
 	Message    string
 }
 
-func (hErr *HandlerError) WriteHandlerError(w io.Writer) error {
+func (hErr *HandlerError) Write(w io.Writer) error {
 	err := response.WriteStatusLine(w, hErr.StatusCode)
 	if err != nil {
 		return err

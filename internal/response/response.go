@@ -1,6 +1,7 @@
 package response
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -16,54 +17,84 @@ const (
 	StatusServerError StatusCode = 500
 )
 
-func WriteStatusLine(w io.Writer, statusCode StatusCode) error {
+type writerState int
+
+const (
+	writingStatusLine writerState = iota
+	writingHeaders
+	writingBody
+)
+
+type Writer struct {
+	dest  io.Writer
+	state writerState
+}
+
+func (w *Writer) WriteStatusLine(statusCode StatusCode) error {
+	if w.state != writingStatusLine {
+		return errors.New("err: writing the status line out of order")
+	}
+
+	var msg string
 	switch statusCode {
 	case StatusOK:
-		msg := "HTTP/1.1 200 OK\r\n"
-		_, err := w.Write([]byte(msg))
-		if err != nil {
-			return err
-		}
+		msg = "HTTP/1.1 200 OK\r\n"
 	case StatusBadRequest:
-		msg := "HTTP/1.1 400 Bad Request\r\n"
-		_, err := w.Write([]byte(msg))
-		if err != nil {
-			return err
-		}
+		msg = "HTTP/1.1 400 Bad Request\r\n"
 	case StatusServerError:
-		msg := "HTTP/1.1 500 Internal Server Error\r\n"
-		_, err := w.Write([]byte(msg))
-		if err != nil {
-			return err
-		}
+		msg = "HTTP/1.1 500 Internal Server Error\r\n"
 	default:
-		msg := fmt.Sprintf("HTTP/1.1 %v \r\n", statusCode)
-		_, err := w.Write([]byte(msg))
+		msg = fmt.Sprintf("HTTP/1.1 %v \r\n", statusCode)
+	}
+	
+	_, err := w.dest.Write([]byte(msg))
+	if err != nil {
+		return err
+	}
+	
+	w.state = writingHeaders
+	return nil
+}
+
+func (w *Writer) WriteHeaders(headers headers.Headers) error {
+	if w.state != writingHeaders {
+		return errors.New("err: writing the headers out of order")
+	}
+
+	for k, v := range headers {
+		header := fmt.Sprintf("%v: %v\r\n", k, v)
+		_, err := w.dest.Write([]byte(header))
 		if err != nil {
 			return err
 		}
 	}
+
+	_, err := w.dest.Write([]byte("\r\n"))
+	if err != nil {
+		return err
+	}	
+	w.state = writingBody
 	return nil
+}
+
+func (w *Writer) WriteBody(p []byte) (int, error) {
+	if w.state != writingBody {
+		return 0, errors.New("err: writing the body out of order")
+	}
+
+	n, err := w.dest.Write(p)
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 func GetDefaultHeaders(contentLen int) headers.Headers {
 	hdrs := headers.NewHeaders()
 
 	hdrs["content-length"] = strconv.Itoa(contentLen)
-	hdrs["connection"]     = "close"
-	hdrs["content-type"]   = "text/plain"
+	hdrs["connection"] = "close"
+	hdrs["content-type"] = "text/plain"
 
 	return hdrs
-}
-
-func WriteHeaders(w io.Writer, headers headers.Headers) error {
-	for k, v := range headers {
-		header := fmt.Sprintf("%v: %v\r\n", k, v)
-		_, err := w.Write([]byte(header))
-		if err != nil {
-			return err
-		}
-	}
-	w.Write([]byte("\r\n"))
-	return nil
 }
