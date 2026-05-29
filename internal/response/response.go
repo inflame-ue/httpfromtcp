@@ -1,6 +1,7 @@
 package response
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -89,6 +90,28 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 	n, err := w.dest.Write(p)
 	if err != nil {
 		return 0, err
+	}
+	w.state = writingStatusLine
+	return n, nil
+}
+
+func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
+	body := fmt.Sprintf("%x\r\n%s\r\n", len(p), p)
+
+	n, err := w.dest.Write([]byte(body))
+	if err != nil {
+		return 0, fmt.Errorf("failed to write chunked body to destination: %v", err)
+	}
+	w.state = writingBody
+	return n, nil
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	body := "0\r\n\r\n"
+
+	n, err := w.dest.Write([]byte(body))
+	if err != nil {
+		return 0, fmt.Errorf("failed to writed end of chunked body to destination: %v", err)
 	}
 	w.state = writingStatusLine
 	return n, nil
