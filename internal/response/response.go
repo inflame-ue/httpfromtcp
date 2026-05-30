@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/inflame-ue/httpfromtcp/internal/headers"
 )
@@ -23,6 +24,7 @@ const (
 	writingStatusLine writerState = iota
 	writingHeaders
 	writingBody
+	writingTrailers
 )
 
 type Writer struct {
@@ -90,11 +92,15 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	w.state = writingStatusLine
+	w.state = writingTrailers
 	return n, nil
 }
 
 func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
+	if (w.state != writingBody) {
+		return 0, errors.New("err: writing chunked body out of order")
+	}
+	
 	body := fmt.Sprintf("%x\r\n%s\r\n", len(p), p)
 
 	n, err := w.dest.Write([]byte(body))
@@ -106,14 +112,50 @@ func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
 }
 
 func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	if (w.state != writingBody) {
+		return 0, errors.New("err: writing chunked body done out of order")
+	}
+	
 	body := "0\r\n\r\n"
 
 	n, err := w.dest.Write([]byte(body))
 	if err != nil {
 		return 0, fmt.Errorf("failed to writed end of chunked body to destination: %v", err)
 	}
-	w.state = writingStatusLine
+	w.state = writingTrailers
 	return n, nil
+}
+
+func (w *Writer) WriteTrailers(h headers.Headers) error {
+	if (w.state != writingTrailers) {
+		return errors.New("err: writing trailers out of order")
+	}
+	
+	trailerHeader, ok := h.Get("trailer")
+	if !ok {
+		return errors.New("err: retrieving the trailer headers from the headers. are you sure you want to write trailers?")
+	}
+
+	keys := strings.SplitSeq(trailerHeader, ",")
+	for key := range keys {
+		value, ok := h.Get(strings.TrimSpace(key))
+		if !ok {
+			return errors.New("err: trailer missing that was specified in the trailer header")
+		}
+
+		trailer := fmt.Sprintf("%v: %v\r\n", key, value)
+		_, err := w.dest.Write([]byte(trailer))
+		if err != nil {
+			return fmt.Errorf("failed writing trailer: %v", err)
+		}
+	}
+
+	_, err := w.dest.Write([]byte("\r\n"))
+	if err != nil {
+		return fmt.Errorf("failed writing the final crlf: %v", err)
+	}
+
+	return nil
 }
 
 func GetDefaultHeaders(contentLen int) headers.Headers {
