@@ -116,7 +116,7 @@ func (w *Writer) WriteChunkedBodyDone() (int, error) {
 		return 0, errors.New("err: writing chunked body done out of order")
 	}
 	
-	body := "0\r\n\r\n"
+	body := "0\r\n"
 
 	n, err := w.dest.Write([]byte(body))
 	if err != nil {
