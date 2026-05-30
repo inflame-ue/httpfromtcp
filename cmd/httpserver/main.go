@@ -126,7 +126,7 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 	
 	checksum := sha256.Sum256(body)
 	length := strconv.Itoa(len(body))
-	hdrs.Set("X-Content-SHA256", fmt.Sprintf("%x", checksum)) // checksum is a byte array, convert to slice for conversion
+	hdrs.Set("X-Content-SHA256", fmt.Sprintf("%x", checksum))
 	hdrs.Set("X-Content-Length", length)
 	err = w.WriteTrailers(hdrs)
 	if err != nil {

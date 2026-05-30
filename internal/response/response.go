@@ -138,7 +138,8 @@ func (w *Writer) WriteTrailers(h headers.Headers) error {
 
 	keys := strings.SplitSeq(trailerHeader, ",")
 	for key := range keys {
-		value, ok := h.Get(strings.TrimSpace(key))
+		key = strings.TrimSpace(key)
+		value, ok := h.Get(key)
 		if !ok {
 			return errors.New("err: trailer missing that was specified in the trailer header")
 		}
