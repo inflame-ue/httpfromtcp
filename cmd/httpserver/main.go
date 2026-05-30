@@ -123,12 +123,41 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 		log.Print(err)
 		return
 	}
-	
+
 	checksum := sha256.Sum256(body)
 	length := strconv.Itoa(len(body))
 	hdrs.Set("X-Content-SHA256", fmt.Sprintf("%x", checksum))
 	hdrs.Set("X-Content-Length", length)
 	err = w.WriteTrailers(hdrs)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+}
+
+func videoHandler(w *response.Writer, req *request.Request) {
+	// this read the whole video file into memory, not efficient!
+	video, err := os.ReadFile("assets/vim.mp4")
+	if err != nil {
+		log.Print(err)
+		return
+	}
+
+	err = w.WriteStatusLine(response.StatusOK)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+
+	hdrs := response.GetDefaultHeaders(len(video))
+	hdrs.Set("Content-Type", "video/mp4")
+	err = w.WriteHeaders(hdrs)
+	if err != nil {
+		log.Print(err)
+		return
+	}
+
+	_, err = w.WriteBody(video)
 	if err != nil {
 		log.Print(err)
 		return
@@ -141,6 +170,8 @@ func routeHandler(w *response.Writer, req *request.Request) {
 	if strings.HasPrefix(target, "/httpbin/") {
 		req.RequestLine.RequestTarget = strings.TrimPrefix(target, "/httpbin/")
 		proxyHandler(w, req)
+	} else if target == "/video" {
+		videoHandler(w, req)
 	} else {
 		defaultHandler(w, req)
 	}
