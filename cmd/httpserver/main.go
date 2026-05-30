@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -78,6 +80,7 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 
 	resp.Header.Del("Content-Length")
 	resp.Header.Add("Transfer-Encoding", "chunked")
+	resp.Header.Add("Trailer", "X-Content-SHA256, X-Content-Length")
 	hdrs := headers.NewHeaders()
 	for name, hs := range resp.Header {
 		for _, hdr := range hs {
@@ -90,6 +93,7 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 		return
 	}
 
+	var body []byte
 	buffer := make([]byte, 1024)
 	for {
 		n, err := resp.Body.Read(buffer)
@@ -103,11 +107,23 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 		}
 		fmt.Printf("number of bytes read: %v", n)
 
+		body = append(body, buffer...)
+
 		_, err = w.WriteChunkedBody(buffer[:n])
 		if err != nil {
 			log.Print(err)
 			return
 		}
+	}
+
+	checksum := sha256.Sum256(body)
+	length := strconv.Itoa(len(body))
+	hdrs.Set("X-Content-SHA256", string(checksum[:])) // checksum is a byte array, convert to slice for conversion
+	hdrs.Set("X-Content-Length", length)
+	err = w.WriteTrailers(hdrs)
+	if err != nil {
+		log.Print(err)
+		return
 	}
 
 	_, err = w.WriteChunkedBodyDone()
