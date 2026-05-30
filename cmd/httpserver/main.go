@@ -65,6 +65,7 @@ func defaultHandler(w *response.Writer, req *request.Request) {
 
 func proxyHandler(w *response.Writer, req *request.Request) {
 	url := fmt.Sprintf("https://httpbin.org/%s", req.RequestLine.RequestTarget)
+	fmt.Printf("URL: %v\n", url)
 	resp, err := http.Get(url)
 	if err != nil {
 		log.Print(err)
@@ -72,6 +73,7 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 	}
 	defer resp.Body.Close()
 
+	fmt.Printf("Proxy Status Code: %v\n", resp.StatusCode)
 	err = w.WriteStatusLine(response.StatusCode(resp.StatusCode))
 	if err != nil {
 		log.Print(err)
@@ -105,9 +107,9 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 			log.Print(err)
 			return
 		}
-		fmt.Printf("number of bytes read: %v", n)
+		fmt.Printf("number of bytes read: %v\n", n)
 
-		body = append(body, buffer...)
+		body = append(body, buffer[:n]...)
 
 		_, err = w.WriteChunkedBody(buffer[:n])
 		if err != nil {
@@ -124,15 +126,9 @@ func proxyHandler(w *response.Writer, req *request.Request) {
 	
 	checksum := sha256.Sum256(body)
 	length := strconv.Itoa(len(body))
-	hdrs.Set("X-Content-SHA256", string(checksum[:])) // checksum is a byte array, convert to slice for conversion
+	hdrs.Set("X-Content-SHA256", fmt.Sprintf("%x", checksum)) // checksum is a byte array, convert to slice for conversion
 	hdrs.Set("X-Content-Length", length)
 	err = w.WriteTrailers(hdrs)
-	if err != nil {
-		log.Print(err)
-		return
-	}
-
-	_, err = w.WriteChunkedBodyDone()
 	if err != nil {
 		log.Print(err)
 		return
